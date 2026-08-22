@@ -1,6 +1,6 @@
 # College Baseball Trackman DB
 
-A normalized MySQL schema for storing several seasons of national college baseball Trackman data — pitch-level ball flight, batted-ball outcomes, pitch/hit/throw trajectories, and play-by-play context — replacing ad-hoc per-game CSV queries against a shared Trackman access server with a proper relational store.
+National college baseball Trackman data is delivered as one wide CSV per game — pitch-level rows with ~90 flat columns mixing pitcher, batter, catcher, game, and pitch-physics attributes together, repeated on every row. This project takes that raw per-game CSV format and decomposes it into a proper **Third Normal Form (3NF)** MySQL schema: player and game identity pulled out into their own entity tables, pitch/batted-ball/trajectory data split into event tables, with every non-key attribute depending only on its table's key — no repeated or transitively-dependent data. Several seasons' worth of pitch-level data across multiple programs is stored this way instead of being re-queried from flat CSVs every time.
 
 ## Scale
 
@@ -20,15 +20,21 @@ A normalized MySQL schema for storing several seasons of national college baseba
 | `BallFlightPosition` | Pitch release/position vectors | 3,502,776 |
 | `PlayTime` | Timestamps per play | 0 (unpopulated) |
 
-## Design
+## Design: flat CSV → 3NF
 
-- **Entity tables** (`PitcherInfo`, `BatterInfo`, `CatcherInfo`, `GameInfo`) hold player/game identity, keyed by natural IDs (`pitcherid`, `batterid`, `catcherid`, `gameuid`).
-- **Event tables** (`BallFlightData`, `BattedBallData`, trajectory tables, etc.) hold one row per pitch/play, linked back to entities via `playid`/`gameuid` and to players via a `unique_pitcher_id`/`unique_batter_id`/`unique_catcher_id` hash.
-- **`MainTable`** is the central fact table — one row per pitch, with foreign keys into every entity and event table, so a single join from `MainTable` reaches the complete record for any pitch.
+`CollegeBaseballTable` is what the raw import actually looks like — one row per pitch, ~90 columns, every pitcher/batter/catcher/game attribute repeated on every single row that player or game appears in. That repetition is the textbook 3NF violation: a pitcher's name and throwing hand don't depend on the pitch being thrown, they depend only on the pitcher, so storing them on every pitch row means every attribute update requires touching millions of rows and leaves the door open for the same player having inconsistent data across rows.
 
-## What changed in the last revamp
+The normalized schema decomposes that flat structure into:
 
-This schema originally had no primary keys on 8 of its 17 tables, zero foreign key constraints, and no indexes on any join column — every cross-table query was a full unindexed scan across multi-million-row tables. A full audit and fix pass added:
+- **Entity tables** (`PitcherInfo`, `BatterInfo`, `CatcherInfo`, `GameInfo`) — player/game identity, one row per real person or game, keyed by natural IDs (`pitcherid`, `batterid`, `catcherid`, `gameuid`). A pitcher's bio attributes now live in exactly one place.
+- **Event tables** (`BallFlightData`, `BattedBallData`, trajectory tables, `PlayInfo`, etc.) — one row per pitch/play, holding only the attributes that actually depend on that specific pitch (release physics, contact quality, count/outs), linked back to entities via `playid`/`gameuid` and player-ID references instead of duplicating their attributes inline.
+- **`MainTable`** — the central fact table, one row per pitch, holding only foreign keys into every entity and event table. It doesn't store any descriptive attribute itself; it's purely the join point that reassembles the full record for a given pitch on demand.
+
+`CollegeBaseballTable` is kept as the original flat import, not queried directly — it's the raw source the normalized tables were built from, useful if the decomposition ever needs to be rebuilt or re-verified against the source CSVs.
+
+## Hardening the normalized schema
+
+Splitting the data into 3NF tables is only half the job — the schema also needed integrity constraints and indexes to actually be reliable and fast to query. It originally had no primary keys on 8 of its 17 tables, zero foreign key constraints, and no indexes on any join column, so every cross-table query was a full unindexed scan across multi-million-row tables. A full audit and fix pass added:
 
 - Primary keys on all 17 tables (surrogate `id` where no natural key existed)
 - 31 indexes across every real join/filter column (`playid`, `gameuid`, `unique_pitcher_id`, `unique_batter_id`, `unique_catcher_id`) — cut a representative 3.5M×3.5M row join from 15–40+ minutes down to **47 seconds**
