@@ -15,7 +15,7 @@ National college baseball Trackman data is delivered as one wide CSV per game �
 | `PlayInfo` | Count, outs, pitch call, play result per pitch | 3,537,454 |
 | `CatcherData` / `PlayPosition` | Catcher pop time, exchange, throw/catch positioning | ~3.5M each |
 | `GameInfo` | One row per game (teams, stadium, level, league) | 11,459 |
-| `PitcherInfo` / `BatterInfo` / `CatcherInfo` | Player bio/identity tables | 12–17K |
+| `PitcherInfo` / `BatterInfo` / `CatcherInfo` | Player bio/identity tables | 12,464 / 15,516 / 2,889 |
 | `CollegeBaseballTable` | Original flat ingestion table (~90 columns, one row per pitch) — kept as a raw archive, not used for active querying | 3,604,936 |
 | `BallFlightPosition` | Pitch release/position vectors | 3,502,776 |
 | `PlayTime` | Timestamps per play | 0 (unpopulated) |
