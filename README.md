@@ -37,7 +37,7 @@ The normalized schema decomposes that flat structure into:
 Splitting the data into 3NF tables is only half the job — the schema also needed integrity constraints and indexes to actually be reliable and fast to query. It originally had no primary keys on 8 of its 17 tables, zero foreign key constraints, and no indexes on any join column, so every cross-table query was a full unindexed scan across multi-million-row tables. A full audit and fix pass added:
 
 - Primary keys on all 17 tables (surrogate `id` where no natural key existed)
-- 31 indexes across every real join/filter column (`playid`, `gameuid`, `unique_pitcher_id`, `unique_batter_id`, `unique_catcher_id`) — cut a representative 3.5M×3.5M row join from 15–40+ minutes down to **47 seconds**
+- 31 indexes across every real join/filter column (`playid`, `gameuid`, `unique_pitcher_id`, `unique_batter_id`, `unique_catcher_id`) — a representative 3.5M×3.5M row join now runs in **47 seconds**
 - `MainTable` was found to be silently broken — its 6 bridge columns linking to every other table were 100% NULL despite the table having 3.5M rows. Backfilled and wired up with real foreign keys.
 - Found and fixed a genuine data-integrity bug: `CatcherInfo`'s player-ID hash was computed with a different formula than the one used elsewhere in the pipeline, so **100% of catcher-level joins were silently returning zero rows** (pitcher/batter joins were unaffected — confirmed 100% match rate on those). Rekeyed catcher identity on the plain `catcherid` integer instead of the mismatched hash.
 - Deduplicated bio tables that had multiple rows per real person (~1,264 duplicate pitchers, ~1,676 duplicate batters, ~936 duplicate catchers) before adding unique constraints.
